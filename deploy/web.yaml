@@ -1,0 +1,109 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: stride
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels: {app: stride}
+  template:
+    metadata:
+      labels: {app: stride}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: dashboard
+          image: ghcr.io/lazerduck/stride:latest
+          command: ["python", "-Bu", "/app/web.py"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - {name: WATCH_LABEL, value: "Garmin Connect"}
+            - {name: DASHBOARD_HOST, value: "stride.home.lan"}
+          ports:
+            - {name: web, containerPort: 8080}
+          resources:
+            requests: {cpu: 10m, memory: 24Mi}
+            limits: {cpu: 500m, memory: 96Mi}
+          readinessProbe:
+            httpGet: {port: web, path: /healthz}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {port: web, path: /healthz}
+            periodSeconds: 30
+          volumeMounts:
+            - {name: data, mountPath: /data, readOnly: true}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: stride
+            readOnly: true
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: stride
+spec:
+  selector: {app: stride}
+  ports:
+    - {port: 80, targetPort: web}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: web-from-ingress-only
+spec:
+  podSelector:
+    matchLabels: {app: stride}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress
+          podSelector:
+            matchLabels:
+              name: nginx-ingress-microk8s
+      ports:
+        - {protocol: TCP, port: 8080}
+  egress: []
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: collector-no-inbound
+spec:
+  podSelector:
+    matchLabels: {app: stride-import}
+  policyTypes: [Ingress]
+  ingress: []
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: stride
+  annotations:
+    nginx.ingress.kubernetes.io/whitelist-source-range: "127.0.0.1/32"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: stride.home.lan
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: stride
+                port:
+                  number: 80

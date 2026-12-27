@@ -1,0 +1,13 @@
+**
+!app/
+app/*
+!app/web.py
+!app/collector.py
+!app/app.js
+!app/index.html
+!app/style.css
+!app/manrope.woff2
+!app/space.woff2
+!app/LICENSES.txt
+!app/icons.svg
+!app/logo.svg
