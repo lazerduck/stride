@@ -35,8 +35,8 @@ const typeInfo = (a) =>
       .replace(/_v\d+$/, '')
       .replaceAll('_', ' ')
       .replace(/^./, (x) => x.toUpperCase()),
-    isRun(a) ? 'run' : 'activity',
-    isRun(a) ? 'lime' : 'sky',
+    isRun(a) ? 'run' : a.ride ? 'bike' : 'activity',
+    isRun(a) ? 'lime' : a.ride ? 'rose' : 'sky',
   ]
 const badge = (a) => {
   const [, sym, c] = typeInfo(a)
@@ -99,8 +99,9 @@ const group = (name, choices, selected) =>
   `<div class="group" role="group" aria-label="${name}">${Object.entries(choices)
     .map(([v, k]) => `<button data-${name}="${v}" aria-pressed="${String(selected) === v}">${k}</button>`)
     .join('')}</div>`
-let snapshot, days, acts, through, runs, byDate, page, lastUpdated
+let snapshot, days, acts, through, runs, rides, byDate, page, lastUpdated
 let period = 28,
+  ridePeriod = 28,
   runMode = 'runSec',
   stepBack = 0,
   sport = 'all',
@@ -306,6 +307,72 @@ function recoveryRows(item) {
     )
     .join('')
 }
+const cyclingSpeed = (a) =>
+  a.avgSpeedKmh ?? (a.metres > 0 && a.seconds > 0 ? (3.6 * a.metres) / a.seconds : null)
+const totalKnown = (items, key) => (items.some((x) => valid(x[key])) ? sum(items, key) : null)
+function cyclingCard() {
+  const chosen = recent(rides, 28)
+  const values = chosen.length ? chosen : rides.slice(0, 1)
+  const label = chosen.length
+    ? chosen.length + (chosen.length === 1 ? ' ride' : ' rides') + ' · 28 days'
+    : rides.length
+      ? 'Last ride · ' + date(rides[0].date, 'full')
+      : 'No rides synced yet'
+  return `<a class="panel bikecard rose" href="#cycling" aria-label="Explore cycling">
+    <div class="bikeheading"><span class="badge">${icon('bike', 23)}</span><div><h2>Cycling</h2><small>${label}</small></div></div>
+    ${values.length ? `<div class="ridefigures">${metric('Distance', km(totalKnown(values, 'metres')), 'km')}${metric('Ride time', duration(totalKnown(values, 'seconds')))}${metric('Climbing', fmt(totalKnown(values, 'ascentM')), 'm')}</div>` : ''}
+    ${icon('chevron-right', 20)}</a>`
+}
+function rideExtras(a) {
+  return [
+    ['Max speed', a.maxSpeedKmh, 'km/h', 1],
+    ['Cadence', a.bikeCadence, 'rpm', 0],
+    ['Power', a.avgPowerW, 'W', 0],
+    ['Moving time', a.movingSeconds, '', 0],
+  ]
+    .filter(([, v]) => valid(v) && v > 0)
+    .map(([name, v, u, n]) => metric(name, u ? fmt(v, n) : duration(v), u))
+    .join('')
+}
+function cycling() {
+  const list = recent(rides, ridePeriod),
+    a = list[0]
+  const top =
+    `<a class="link back" href="#overview">${icon('arrow-left', 16)} Overview</a>` +
+    mast(
+      'Cycling',
+      range(add(through, 1 - ridePeriod), through),
+      group('ridespan', { 7: '7D', 28: '28D', 90: '90D', 365: '1Y' }, ridePeriod),
+    )
+  if (!a)
+    return (
+      top +
+      `<section class="panel loading">${icon('bike', 32)}<h3>No rides in this period</h3><p>${rides.length ? 'Choose a longer range or view the last recorded ride.' : 'Sync your watch with Garmin Connect, then choose Sync now.'}</p>
+    ${rides.length ? `<button class="secondary" data-activity="${acts.indexOf(rides[0])}">Last ride · ${date(rides[0].date, 'full')}</button>` : ''}</section>`
+    )
+  return (
+    top +
+    `<div class="grid pair">
+    <section class="panel hero ridehero rose">${contour()}${head('Latest ride', `<button class="link" data-activity="${acts.indexOf(a)}">Ride details ${icon('arrow-up-right', 16)}</button>`)}
+    <div class="heroStat"><strong>${km(a.metres)}</strong><span>km</span></div>
+    <p>${date(a.date, 'long')} · ${esc(a.time)}</p>
+    <div class="metrics">${metric('Ride time', duration(a.seconds))}${metric('Average speed', fmt(cyclingSpeed(a), 1), 'km/h')}${metric('Climbing', fmt(a.ascentM), 'm')}${metric('Average heart rate', fmt(a.avgHR), 'bpm')}</div></section>
+    <section class="panel ridezones">${head('Latest effort', icon('heart-pulse', 21))}
+    <div class="metrics">${metric('Max heart rate', fmt(a.maxHR), 'bpm')}${metric('Energy', fmt(a.kcal), 'kcal')}</div>
+    ${heartZones(a) || '<p>Garmin did not report heart rate zones.</p>'}</section>
+  </div>
+  <div class="panel totals below">${metric('Rides', list.length)}${metric('Total distance', km(totalKnown(list, 'metres')), 'km')}${metric('Total time', duration(totalKnown(list, 'seconds')))}${metric('Total climbing', fmt(totalKnown(list, 'ascentM')), 'm')}</div>
+  <section class="panel below">${head('Ride log', `<span class="muted">Last ${ridePeriod} days</span>`)}${table(list)}</section>`
+  )
+}
+function heartZones(a) {
+  const zones = a.zonesSec || [],
+    total = zones.reduce((s, n) => s + (n || 0), 0)
+  return total
+    ? `<h3>Heart rate zones</h3><div class="zones">${zones.map((n, i) => `<div class="${['lilac', 'sky', 'lime', 'apricot', 'rose'][i]}"><span>Zone ${i + 1}</span><div class="split"><i style="width:${((n || 0) * 100) / total}%"></i></div>${duration(n)}</div>`).join('')}</div>`
+    : ''
+}
+
 function overview() {
   return (
     mast(
@@ -313,7 +380,7 @@ function overview() {
       date(through, 'long'),
       `<div class="device">${icon('watch')} ${esc(snapshot.device || 'Garmin Connect')}</div>`,
     ) +
-    `<div class="grid pair">${weekChart()}${stepCard()}</div>${stats()}
+    `<div class="grid pair mainpair"><div class="sportstack">${weekChart()}${cyclingCard()}</div>${stepCard()}</div>${stats()}
     <div class="grid pair below"><section class="panel">${head('Recent activities', jump('activities', 'View all'))}${table(acts.slice(0, 5))}</section>
     <section class="panel">${head('Recovery', jump('recovery', 'See trends'))}<div class="healthrows">${recoveryRows(days.at(-1) || {})}</div></section></div>`
   )
@@ -544,15 +611,13 @@ function modal(title, body) {
   hideTip()
 }
 function session(a) {
-  const run = isRun(a),
-    zones = a.zonesSec || [],
-    total = zones.reduce((s, n) => s + (n || 0), 0)
+  const run = isRun(a)
   modal(
     esc(typeInfo(a)[0]),
     `<p>${date(a.date, 'long')} · ${esc(a.time)}</p>
    <div class="metrics">${metric('Distance', km(a.metres), 'km')}${metric('Duration', duration(a.seconds))}
-    ${metric('Full-session pace', duration(pace(a.metres, a.seconds)), '/km')}${metric('Avg heart rate', fmt(a.avgHR), 'bpm')}
-    ${metric('Climbing', fmt(a.ascentM), 'm')}${metric('Energy', fmt(a.kcal), 'kcal')}</div>
+    ${a.ride ? metric('Average speed', fmt(cyclingSpeed(a), 1), 'km/h') : metric('Full-session pace', duration(pace(a.metres, a.seconds)), '/km')}${metric('Avg heart rate', fmt(a.avgHR), 'bpm')}
+    ${metric('Climbing', fmt(a.ascentM), 'm')}${metric('Energy', fmt(a.kcal), 'kcal')}${a.ride ? rideExtras(a) : ''}</div>
     ${
       run
         ? `<h3>Run / walk breakdown</h3>${split(a)}
@@ -561,7 +626,7 @@ function session(a) {
     ${metric('Running cadence', fmt(a.runCadence), 'spm')}${metric('Walking', km(a.walkM), 'km')}</div>`
         : ''
     }
-    ${total ? `<h3>Heart rate zones</h3><div class="zones">${zones.map((n, i) => `<div class="${['lilac', 'sky', 'lime', 'apricot', 'rose'][i]}"><span>Zone ${i + 1}</span><div class="split"><i style="width:${((n || 0) * 100) / total}%"></i></div>${duration(n)}</div>`).join('')}</div>` : ''}
+    ${heartZones(a)}
     <button class="secondary" data-date="${a.date}">View the day ${icon('arrow-right', 16)}</button>`,
   )
 }
@@ -581,7 +646,7 @@ function exportModal() {
   modal(
     'Export for GPT',
     `<p>Download a JSON file to attach to a chat. Nothing is uploaded automatically.</p>
-   <div class="fields"><label>Include ${options('Export scope', { running: 'Running sessions only', activities: 'All activities', all: 'Activities, steps and recovery' }, 'running')}</label>
+   <div class="fields"><label>Include ${options('Export scope', { running: 'Running sessions only', cycling: 'Cycling sessions only', activities: 'All activities', all: 'Activities, steps and recovery' }, page === 'cycling' ? 'cycling' : 'running')}</label>
    <label>Period ${options('Export period', { 7: 'Last 7 days', 28: 'Last 28 days', 90: 'Last 90 days', 365: 'Last year' }, 90)}</label></div>
    <div id="preview"></div><p class="note">${icon('shield-check', 16)} Includes dates and heart rate. Excludes routes, coordinates, activity titles, time of day, account IDs and keys. Only share with a service you trust.</p>
    <h3>Suggested prompt</h3><textarea aria-label="Suggested prompt" readonly>${promptText}</textarea>
@@ -592,13 +657,125 @@ function exportModal() {
 function exportPreview() {
   const scope = $('[data-select="Export scope"]').value,
     n = Number($('[data-select="Export period"]').value)
-  const count = recent(scope === 'running' ? runs : acts, n).length
+  const count = recent(scope === 'running' ? runs : scope === 'cycling' ? rides : acts, n).length
+  $('#dialog textarea').value =
+    scope === 'cycling'
+      ? 'Review my rides. Compare distance, duration, average speed, climbing and heart rate. Account for hills, stops and missing readings. Show specific dates and figures and distinguish individual results from trends.'
+      : promptText
   html(
     '#preview',
     `<b>${count} sessions${scope === 'all' ? ' · ' + recent(days, n).length + ' daily summaries' : ''}</b><p>${range(add(through, 1 - n), through)}</p>`,
   )
   $('#download').href = '/api/export?days=' + n + '&scope=' + scope
 }
+let checkingSync = false,
+  syncing = false,
+  cooldownUntil = 0,
+  noticeTimeout,
+  countdownTimer
+const sleepFor = (ms) => new Promise((done) => setTimeout(done, ms))
+function notice(message, kind = 'info', hideAfter = 0) {
+  const box = $('#syncNotice')
+  clearTimeout(noticeTimeout)
+  box.className = kind
+  box.textContent = message
+  box.hidden = false
+  if (hideAfter) noticeTimeout = setTimeout(() => (box.hidden = true), hideAfter)
+}
+function paintSync() {
+  const wait = Math.ceil((cooldownUntil - Date.now()) / 1000)
+  document.querySelectorAll('[data-sync-now]').forEach((b) => {
+    b.disabled = syncing || wait > 0
+    const label = syncing ? 'Syncing…' : wait > 0 ? 'Wait ' + wait + 's' : 'Sync now'
+    b.setAttribute('aria-label', label)
+    b.title = label
+    b.classList.toggle('active', syncing)
+    b.querySelector('span').textContent = label
+  })
+  clearTimeout(countdownTimer)
+  if (wait > 0 && !syncing) countdownTimer = setTimeout(paintSync, 1000)
+}
+const syncAction = () =>
+  snapshot?.manualSync
+    ? `<button class="secondary syncAction" data-sync-now>${icon('refresh-cw', 15)}<span>Sync now</span></button>`
+    : ''
+async function checkSync(start = false) {
+  if (!snapshot?.manualSync || syncing) return
+  if (!start && checkingSync) return
+  let initiated = start
+  if (!start) checkingSync = true
+  if (start) {
+    syncing = true
+    if ($('#dialog').open) $('#dialog').close()
+    paintSync()
+    notice('Syncing with Garmin Connect…')
+  }
+  try {
+    const call = async (post = false) => {
+      const response = await fetch('/api/sync', {
+        method: post ? 'POST' : 'GET',
+        headers: post ? { 'X-Stride-Sync': '1' } : {},
+        cache: 'no-store',
+        signal: AbortSignal.timeout(12000),
+      })
+      if (!response.ok && response.status !== 429) throw Error('Sync service unavailable')
+      const state = await response.json()
+      cooldownUntil = Date.now() + 1000 * state.retryAfter
+      if (response.status === 429) {
+        notice('A sync was just requested. Try again in ' + state.retryAfter + ' seconds.', 'info', 7000)
+        return null
+      }
+      return state
+    }
+    let status = await call(start)
+    if (!status) return
+    if (!start && (syncing || status.state !== 'running')) return
+    syncing = true
+    initiated = true
+    const id = status.request,
+      began = Date.now()
+    paintSync()
+    while (status.state === 'running' && status.request === id) {
+      const elapsed = Math.floor((Date.now() - began) / 1000)
+      if (elapsed > 1200) throw Error('Timed out')
+      notice(
+        elapsed > 30 ? `Waiting for Garmin Connect · ${duration(elapsed)}` : 'Syncing with Garmin Connect…',
+      )
+      await sleepFor(elapsed > 30 ? 4000 : 1500)
+      status = await call()
+    }
+    if (status.state === 'failed') {
+      notice('Garmin sync failed. Your saved data is unchanged. Try again shortly.', 'error', 15000)
+      return
+    }
+    if (status.state !== 'complete' || status.request !== id) throw Error('Sync interrupted')
+    const before = acts.length
+    for (let retry = 0; retry < 15; retry++) {
+      if (snapshot.updated >= status.updated) break
+      await load(true)
+      if (snapshot.updated < status.updated) await sleepFor(2000)
+    }
+    if (snapshot.updated < status.updated) throw Error('Refresh failed')
+    const extra = acts.length - before
+    notice(
+      'Synced at ' +
+        lastUpdated.slice(-5) +
+        (extra > 0
+          ? ' · ' + extra + (extra === 1 ? ' new activity' : ' new activities')
+          : ' · Data up to date'),
+      'success',
+      7000,
+    )
+  } catch {
+    if (initiated)
+      notice('Could not confirm the sync. Check the last sync time and retry shortly.', 'error', 14000)
+  } finally {
+    if (!start) checkingSync = false
+    if (initiated) syncing = false
+    paintSync()
+  }
+}
+
 function syncModal() {
   modal(
     'Garmin sync',
@@ -606,28 +783,36 @@ function syncModal() {
    <div class="metrics">${metric('Days', fmt(days.length))}${metric('Activities', fmt(acts.length))}</div>
    <h3>Last successful sync</h3><p>${lastUpdated}</p><h3>Schedule</h3>
    <p>Daily at 08:15 UK time. The previous seven days are checked again to catch late uploads. Today’s totals may be incomplete.</p>
-   <button data-refresh class="secondary">${icon('refresh-cw', 16)} Reload saved data</button>`,
+   <div class="actions">${syncAction()}<button data-refresh class="secondary">Reload saved data</button></div>`,
   )
+  paintSync()
 }
 function render() {
-  page = Object.hasOwn(tabs, location.hash.slice(1)) ? location.hash.slice(1) : 'overview'
-  document.title = 'Stride · ' + tabs[page]
+  page =
+    location.hash === '#cycling' || Object.hasOwn(tabs, location.hash.slice(1))
+      ? location.hash.slice(1)
+      : 'overview'
+  document.title = 'Stride · ' + (page === 'cycling' ? 'Cycling' : tabs[page])
   html(
     '#nav',
     Object.entries(tabs)
-      .map(([id, label]) => `<a href="#${id}" ${id === page ? 'aria-current="page"' : ''}>${label}</a>`)
+      .map(
+        ([id, label]) =>
+          `<a href="#${id}" ${id === (page === 'cycling' ? 'overview' : page) ? 'aria-current="page"' : ''}>${label}</a>`,
+      )
       .join(''),
   )
   const stale = Date.now() - Date.parse(snapshot.updated) > 36 * 3600000
   html(
     '#tools',
     `<button data-sync class="status ${stale ? 'late' : ''}"><i></i>${stale ? 'Sync overdue' : 'Synced ' + lastUpdated.slice(-5)}</button>
-    <button data-export class="primary">${icon('download', 16)} Export<span> for GPT</span></button>`,
+    ${syncAction()}<button data-export class="primary">${icon('download', 16)} Export<span> for GPT</span></button>`,
   )
+  paintSync()
   html(
     '#main',
     (stale ? '<div class="warning">No new sync in 36 hours. Showing the last saved data.</div>' : '') +
-      { overview, running, steps, activities, recovery }[page](),
+      { overview, running, cycling, steps, activities, recovery }[page](),
   )
   $('#last').textContent = 'Last sync ' + lastUpdated + ' · UK time'
   hideTip()
@@ -635,13 +820,14 @@ function render() {
     s.scrollLeft = s.scrollWidth
   })
 }
-async function load() {
+async function load(manual = false) {
   try {
     const res = await fetch('/api/data', { cache: 'no-store' })
     if (!res.ok) throw Error('Snapshot unavailable')
     const next = await res.json()
     if (next.updated === snapshot?.updated && !$('#tools .late')) return
-    if (!snapshot)
+    if (manual) stepBack = 0
+    else if (!snapshot)
       stepBack = Number(
         new Date(next.updated).getUTCHours() < 15 && next.days.some((d) => d.date === add(next.through, -1)),
       )
@@ -649,6 +835,7 @@ async function load() {
     ;({ days, activities: acts, through } = snapshot)
     byDate = new Map(days.map((d) => [d.date, d]))
     runs = acts.filter(isRun)
+    rides = acts.filter((a) => a.ride)
     compareA = Math.max(
       0,
       runs.findIndex((x, i) => i > 0 && x.date <= add(runs[0].date, -7)),
@@ -705,6 +892,7 @@ document.addEventListener('click', async (e) => {
   if (!b) return
   const d = b.dataset
   if ('close' in d) return $('#dialog').close()
+  if ('syncNow' in d) return checkSync(true)
   if ('sync' in d) return syncModal()
   if ('refresh' in d) return location.reload()
   if ('export' in d) return exportModal()
@@ -732,6 +920,7 @@ document.addEventListener('click', async (e) => {
   }
   if ('activity' in d) return session(acts[+d.activity])
   if ('date' in d) return dayDetail(d.date)
+  if ('ridespan' in d) ridePeriod = +d.ridespan
   if ('period' in d) period = +d.period
   if ('step' in d) stepBack = +d.step
   if ('health' in d) wellness = d.health
@@ -757,13 +946,13 @@ window.addEventListener('hashchange', () => {
   if (snapshot) render()
   window.scrollTo(0, 0)
 })
-load()
+load().then(() => checkSync())
 setInterval(
   () => {
-    if (!document.hidden && !$('#dialog').open) load()
+    if (!document.hidden && !$('#dialog').open && !syncing) load().then(() => checkSync())
   },
   15 * 60 * 1000,
 )
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && !$('#dialog').open) load()
+  if (!document.hidden && !$('#dialog').open && !syncing) load().then(() => checkSync())
 })

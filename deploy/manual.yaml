@@ -1,0 +1,82 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: stride-manual
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {app: stride-manual}
+  template:
+    metadata:
+      labels: {app: stride-manual}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: collector
+          image: ghcr.io/lazerduck/stride:latest
+          command: ["python", "-Bu", "/app/manual.py"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - {name: control, containerPort: 8080}
+          resources:
+            requests: {cpu: 10m, memory: 24Mi}
+            limits: {cpu: 500m, memory: 192Mi}
+          readinessProbe:
+            httpGet: {path: /healthz, port: control}
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: control}
+            periodSeconds: 30
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: auth, mountPath: /run/garmin, readOnly: true}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: stride
+        - name: auth
+          secret:
+            secretName: garmin-api
+            defaultMode: 0444
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: stride-manual
+spec:
+  selector: {app: stride-manual}
+  ports:
+    - {port: 80, targetPort: control}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: manual-from-ingress-only
+spec:
+  podSelector:
+    matchLabels: {app: stride-manual}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress
+          podSelector:
+            matchLabels:
+              name: nginx-ingress-microk8s
+      ports:
+        - {protocol: TCP, port: 8080}

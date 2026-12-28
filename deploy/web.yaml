@@ -28,6 +28,7 @@ spec:
             capabilities:
               drop: ["ALL"]
           env:
+            - {name: MANUAL_SYNC, value: "1"}
             - {name: WATCH_LABEL, value: "Garmin Connect"}
             - {name: DASHBOARD_HOST, value: "stride.home.lan"}
           ports:
@@ -100,6 +101,13 @@ spec:
     - host: stride.home.lan
       http:
         paths:
+          - path: /api/sync
+            pathType: Exact
+            backend:
+              service:
+                name: stride-manual
+                port:
+                  number: 80
           - path: /
             pathType: Prefix
             backend:

@@ -1,4 +1,6 @@
 """One-way importer for the official Garmin Connect Personal API."""
+from contextlib import contextmanager
+import fcntl
 from datetime import date, datetime, timedelta, timezone
 import json
 import math
@@ -65,6 +67,7 @@ class Client:
             except (URLError, OSError, TimeoutError):
                 if attempt == 3:
                     raise ImportFailure('Garmin connection failed') from None
+            print(f"Garmin {path.split('/')[1]} request retry in {delay}s", flush=True)
             time.sleep(delay)
 
 
@@ -78,14 +81,29 @@ def compact(values):
     return {k: v for k, v in values.items() if v is not None}
 
 
+def cycling(kind):
+    return kind == 'cycling' or kind.endswith(('_cycling', '_biking')) or kind in {
+        'biking', 'cyclocross', 'bmx', 'e_bike', 'e_bike_fitness', 'e_bike_mountain',
+        'indoor_bike', 'gravel_bike', 'virtual_ride', 'bike_commute', 'handcycling',
+    }
+
+
+def speed_kmh(mps):
+    if isinstance(mps, (float, int)) and math.isfinite(mps) and mps >= 0:
+        return round(mps * 3.6, 2)
+    return None
+
+
 def activity(row):
     """Whitelist fields. Discard locations, titles, owner details and device identifiers."""
     parts = {x['splitType']: x for x in row.get('splitSummaries') or []}
     run = parts.get('RWD_RUN', {})
     walk = parts.get('RWD_WALK', {})
+    kind = row['activityType']['typeKey']
+    ride = cycling(kind)
     return compact({
         'id': str(row['activityId']), 'date': date.fromisoformat(row['startTimeLocal'][:10]).isoformat(),
-        'time': row['startTimeLocal'][11:16], 'type': row['activityType']['typeKey'],
+        'time': row['startTimeLocal'][11:16], 'type': kind,
         'metres': number(row.get('distance'), 2), 'seconds': number(row.get('duration'), 2),
         'movingSeconds': number(row.get('movingDuration'), 2),
         'ascentM': number(row.get('elevationGain')), 'avgHR': number(row.get('averageHR')),
@@ -96,6 +114,10 @@ def activity(row):
         'standSec': number(parts.get('RWD_STAND', {}).get('duration'), 2),
         'runCadence': number(run.get('avgStepFrequency')), 'runBouts': number(run.get('noOfSplits')),
         'longestRunM': number(run.get('maxDistanceWithPrecision', run.get('maxDistance')), 2),
+        'avgSpeedKmh': speed_kmh(row.get('averageSpeed')) if ride else None,
+        'maxSpeedKmh': speed_kmh(row.get('maxSpeed')) if ride else None,
+        'bikeCadence': number(row.get('averageBikingCadenceInRevPerMinute')) if ride else None,
+        'avgPowerW': number(row.get('avgPower')) if ride else None,
         'zonesSec': [number(row.get(f'hrTimeInZone_{i}')) for i in range(1, 6)]
         if any(row.get(f'hrTimeInZone_{i}') for i in range(1, 6)) else None,
     })
@@ -210,16 +232,31 @@ def save(path, data):
             tmp.unlink(missing_ok=True)
 
 
+@contextmanager
+def writer_lock(directory):
+    # Both pods lock the same permanent inode. A crashed process releases the lock.
+    with (directory / '.import.lock').open('a+b') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
 def main():
+    with writer_lock(DATA):
+        return import_snapshot()
+
+
+def import_snapshot():
     file = DATA / 'snapshot.json'
     old = json.loads(file.read_bytes()) if file.exists() else {}
     key = Path(os.getenv('KEY_FILE', '/run/garmin/key')).read_text().strip()
+    print('Connecting to Garmin', flush=True)
     client = Client(key)
     new = collect(client, old, datetime.now(timezone.utc).date(), int(os.getenv('HISTORY_DAYS', '365')))
     if old:
         save(DATA / 'previous.json', old)
     save(file, new)
     print('Committed', len(new['days']), 'days and', len(new['activities']), 'activities')
+    return new['updated']
 
 
 if __name__ == '__main__':

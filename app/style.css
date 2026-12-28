@@ -519,7 +519,7 @@ dialog {
 .trendplot button span {
   top: calc(100% + 10px);
 }
-.bars button:last-child span {
+.bars .now + span {
   color: var(--green);
 }
 .dense .bars i {
@@ -1701,5 +1701,280 @@ textarea {
 @media (max-width: 355px) {
   .bar nav {
     font-size: 11px;
+  }
+}
+
+/* Cycling sits below the running chart at every viewport size. */
+.sportstack {
+  display: grid;
+  gap: 13px;
+  grid-template-rows: 1fr auto;
+  min-width: 0;
+}
+.bikecard {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 17px var(--pad);
+  background: linear-gradient(105deg, #251d22, #1c1a1f);
+  border-color: #3d2b33;
+  transition: border-color 0.2s;
+}
+.bikecard:hover {
+  border-color: #a05b6d;
+}
+.bikeheading,
+.ridefigures {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+.bikeheading .badge {
+  color: var(--c);
+  background: #ff80911a;
+}
+.bikeheading h2 {
+  font-size: 19px;
+}
+.bikeheading small {
+  display: block;
+  margin-top: 3px;
+  white-space: nowrap;
+  font-size: 11px;
+}
+.bikecard > .icon {
+  margin-left: auto;
+  color: var(--c);
+}
+.ridefigures {
+  justify-content: space-between;
+  flex: 1;
+  margin-left: 4%;
+  gap: 12px;
+}
+.ridefigures .metric strong {
+  font-size: 22px;
+}
+.ridefigures .metric > span {
+  margin-bottom: 4px;
+  font-size: 11px;
+}
+.ridefigures .metric strong small {
+  font-size: 12px;
+}
+.ridehero {
+  background: linear-gradient(115deg, #281d23, #1b1a20 73%, #302027);
+  border-color: #3e2b33;
+}
+.ridehero .topo {
+  stroke: var(--c);
+}
+.ridehero .link,
+.ridezones > .row .icon {
+  color: #ff9eaf;
+}
+.ridehero .metrics {
+  margin: 25px 0 0;
+}
+.ridehero .heroStat strong {
+  color: #ffa0b2;
+}
+.back {
+  margin-top: 24px;
+  width: max-content;
+}
+.back + .mast {
+  padding-top: 17px;
+}
+.loading .secondary {
+  margin: 20px auto 0;
+}
+.mainpair .miniweek {
+  height: 70px;
+}
+.mainpair .ring {
+  max-width: 190px;
+}
+.syncAction {
+  gap: 8px;
+  min-height: 41px;
+  padding: 10px 13px;
+}
+.syncAction:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+@keyframes rotate-icon {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .syncAction.active svg {
+    animation: rotate-icon 1.3s linear infinite;
+  }
+}
+#syncNotice {
+  position: fixed;
+  bottom: max(env(safe-area-inset-bottom), 20px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 30px);
+  z-index: 10;
+  color: #f2f6f7;
+  border: 1px solid #404a51;
+  background: #22292e;
+  box-shadow: 0 8px 36px #0008;
+  border-radius: 13px;
+  padding: 13px 20px;
+  font-size: 14px;
+  pointer-events: none;
+}
+#syncNotice.success {
+  background: #253523;
+  border-color: #496548;
+  color: var(--green);
+}
+#syncNotice.error {
+  background: #46282d;
+  border-color: #8c454c;
+  color: #ffe1e2;
+}
+#tools {
+  gap: 13px;
+}
+@media (min-width: 901px) and (max-width: 1170px) {
+  .bar {
+    gap: 24px;
+  }
+  .bar nav {
+    gap: 17px;
+  }
+  #tools .primary span {
+    display: none;
+  }
+}
+@media (min-width: 901px) and (max-width: 1015px) {
+  .bar {
+    gap: 18px;
+  }
+  #tools {
+    gap: 10px;
+  }
+  #tools .syncAction {
+    padding: 10px;
+  }
+  #tools .syncAction span {
+    display: none;
+  }
+}
+@media (max-width: 1050px) {
+  .bikecard {
+    gap: 11px;
+  }
+  .bikeheading {
+    gap: 10px;
+  }
+  .ridefigures {
+    margin-left: 2%;
+    gap: 9px;
+  }
+  .ridefigures .metric strong {
+    font-size: 19px;
+  }
+}
+@media (min-width: 761px) and (max-width: 930px), (max-width: 535px) {
+  .bikecard {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 16px;
+  }
+  .bikeheading h2 {
+    font-size: 18px;
+  }
+  .bikeheading .badge {
+    height: 32px;
+    width: 32px;
+    border-radius: 9px;
+  }
+  .ridefigures {
+    grid-column: 1/-1;
+    grid-row: 2;
+    margin: 0;
+    display: grid;
+    grid-template-columns: 1.23fr 1.13fr 0.85fr;
+    gap: 10px;
+  }
+  .bikecard > .icon {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+@media (max-width: 760px) {
+  .sportstack {
+    gap: var(--gap);
+  }
+  .mainpair .miniweek {
+    height: 41px;
+  }
+  .mainpair .ring {
+    max-width: 132px;
+  }
+}
+@media (max-width: 540px) {
+  #tools {
+    gap: 10px;
+  }
+  #tools .syncAction {
+    padding: 9px;
+    min-height: 36px;
+  }
+  #tools .syncAction span {
+    display: none;
+  }
+  .bikecard {
+    padding: 15px var(--pad);
+  }
+  .bikeheading > div {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+  }
+  .bikeheading small {
+    margin-top: 1px;
+  }
+  .ridefigures .metric strong {
+    font-size: 20px;
+  }
+  .ridefigures .metric strong small {
+    font-size: 11px;
+  }
+}
+@media (max-width: 375px) {
+  #tools {
+    gap: 7px;
+  }
+  #tools .status {
+    font-size: 0;
+    gap: 0;
+    width: 14px;
+    justify-content: center;
+  }
+  #tools .status i {
+    width: 8px;
+    height: 8px;
+  }
+  .ridefigures .metric strong {
+    font-size: 18px;
+  }
+  .ridefigures .metric strong small {
+    font-size: 10px;
+  }
+  .bikeheading > div {
+    gap: 7px;
+  }
+  .bikeheading small {
+    font-size: 10px;
   }
 }

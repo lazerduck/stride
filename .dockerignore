@@ -3,6 +3,7 @@
 app/*
 !app/web.py
 !app/collector.py
+!app/manual.py
 !app/app.js
 !app/index.html
 !app/style.css

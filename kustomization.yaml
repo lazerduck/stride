@@ -4,3 +4,4 @@ namespace: stride
 resources:
   - deploy/collector.yaml
   - deploy/web.yaml
+  - deploy/manual.yaml

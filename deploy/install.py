@@ -20,7 +20,7 @@ def render(digest, lan, watch):
         raise ValueError('Use a plain watch label')
     output = subprocess.check_output(['kubectl', 'kustomize', '.'], cwd=ROOT, text=True)
     image = 'ghcr.io/lazerduck/stride'
-    if (output.count(image + ':latest') != 2 or output.count('127.0.0.1/32') != 1
+    if (output.count(image + ':latest') != 3 or output.count('127.0.0.1/32') != 1
             or output.count('value: Garmin Connect') != 1):
         raise RuntimeError('Unexpected Kustomize output. Check the manifests.')
     return (output.replace(image + ':latest', image + '@' + digest)
@@ -38,7 +38,8 @@ if __name__ == '__main__':
     manifest = render(opts.digest, opts.lan, opts.watch)
     if opts.apply:
         subprocess.run(['kubectl', 'apply', '-f', '-'], text=True, input=manifest, check=True)
-        subprocess.run(['kubectl', '-n', 'stride', 'rollout', 'status', 'deployment/stride',
-                        '--timeout=180s'], check=True)
+        for name in ('stride-manual', 'stride'):
+            subprocess.run(['kubectl', '-n', 'stride', 'rollout', 'status', 'deployment/' + name,
+                            '--timeout=180s'], check=True)
     else:
         sys.stdout.write(manifest)

@@ -19,8 +19,8 @@ jobs:
         run: |
           docker build --tag stride:check .
           docker run --rm --entrypoint python stride:check -B -c '
-          import pathlib, collector, web
-          expected = {file for file, _ in web.ASSETS.values()} | {"web.py", "collector.py"}
+          import pathlib, collector, manual, web
+          expected = {file for file, _ in web.ASSETS.values()} | {"web.py", "collector.py", "manual.py"}
           assert {p.name for p in pathlib.Path("/app").iterdir()} == expected'
 
   image:
